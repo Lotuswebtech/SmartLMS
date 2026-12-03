@@ -1,0 +1,100 @@
+---
+description: SmartLMS project rules — product scope, stack, conventions and domain rules. Always apply.
+globs:
+alwaysApply: true
+---
+
+# SmartLMS — project rules for Cursor
+
+You are building **SmartLMS v1.0 (MVP)** for the Hindu Heritage Foundation of America.
+The condensed spec is in `docs/prd-summary.md` (source: PRD v3.0, BRD v3.0). Read it before
+starting any feature, and quote requirement IDs (e.g. F4.5, NFR-4) in commit messages and PR notes.
+
+## Product in one paragraph
+A free, English-only web LMS. Students self-register, enroll in published courses for free, learn
+through video / reading / PDF lessons and multiple-choice quizzes, and get a PDF certificate once they
+complete **75%** of a course **and** pass every required quiz. Teachers join **only by admin
+invitation**, build courses, and submit them for review. Only admins publish. Up to 500 learners in
+year one, launch in 8 weeks, very low running cost, volunteer team.
+
+## Stack (do not swap without asking)
+- **Next.js (App Router) + TypeScript (strict)**, one full-stack app
+- **PostgreSQL hosted on Railway**, accessed only through **Prisma**
+- **Auth.js (NextAuth v5)** with the Credentials provider and JWT sessions; **bcrypt** password hashing
+- **Tailwind CSS + shadcn/ui** for UI, **lucide-react** icons
+- **Zod** for every input (forms, server actions, route handlers, imports)
+- **Tiptap** for rich text, **dnd-kit** for drag-and-drop, **pdf-lib** for certificates
+- **Recharts** for the few admin charts
+- Email behind a `lib/email` interface (Resend, or SMTP via Nodemailer)
+- File storage behind a `lib/storage` interface (S3-compatible bucket, e.g. Cloudflare R2 free tier)
+- **Vitest** for unit tests, **Playwright** for end-to-end tests
+- Deployed on **Railway** (one app service + one PostgreSQL service)
+
+## Folder structure
+```
+app/
+  (public)/          home, catalog, course landing, certificate check, legal pages
+  (auth)/            login, signup, forgot/reset password, accept-invite, verify-email
+  (student)/         dashboard, learn/[courseSlug]/[lessonId], certificates, profile
+  (teacher)/         teach/courses, teach/courses/[id]/builder, teach/courses/[id]/reports
+  (admin)/           admin/users, admin/invitations, admin/review, admin/categories,
+                     admin/analytics, admin/settings, admin/import
+  api/               route handlers only where server actions don't fit (uploads, PDFs, CSV)
+components/          shared UI (components/ui = shadcn)
+lib/
+  auth/              auth config, getCurrentUser(), requireUser(), requireRole()
+  db.ts              Prisma client singleton
+  domain/            pure business logic: progress.ts, certificate.ts, quiz.ts, courseStatus.ts
+  email/  storage/  validation/  audit.ts  settings.ts
+prisma/              schema.prisma, migrations/, seed.ts
+tests/               unit/ and e2e/
+docs/                prd-summary.md
+```
+
+## Conventions
+- Server Components by default; `"use client"` only for interactive pieces.
+- Mutations use **Server Actions**: parse input with Zod, call `requireRole()` **first**, then act.
+- **Every permission check happens on the server.** Hiding a button is never enough (see the
+  permissions matrix in the spec). Teachers act only on courses they own; admins on all.
+- Business rules live in `lib/domain/*` as pure, unit-tested functions. Pages and actions call them.
+- Never import Prisma or secrets into client components. Never send quiz correct answers to the browser.
+- Always `select` fields in Prisma queries; never return password hashes or tokens.
+- Store invite, reset and verify tokens **hashed** (SHA-256); the raw token only goes in the email link.
+- Sanitize rich-text HTML on save and on render with an allow-list.
+- Write an `AuditEvent` for course status changes and every admin action (`lib/audit.ts`).
+- Read runtime settings (site name, colors, certificate threshold) through `lib/settings.ts`.
+- Store dates in UTC; display in the viewer's locale.
+- Show friendly error messages to users; log details on the server.
+
+## Domain rules (must match exactly)
+- **Progress %** = floor(completed lessons ÷ total lessons × 100). A course with 0 lessons has 0%.
+- A quiz with `requiredForCertificate = true` counts as a completed lesson **only when passed**;
+  an optional quiz counts after its first submission, pass or fail.
+- **Certificate rule:** `course.certificateEnabled` **AND** progress ≥ `certificateThresholdPercent`
+  (platform setting, default **75**) **AND** every required quiz in the course is passed.
+  When met: enrollment → `COMPLETED` with `completedAt`, and exactly one certificate is issued.
+  Reaching 100% later issues nothing new. Check the rule after every lesson completion and quiz pass.
+- Quiz score = round(correct ÷ total × 100); pass if score ≥ passMark (default 70). Best attempt counts.
+- A video lesson completes at 90% watched; reading/PDF lessons complete on "Next" or on scrolling to the end.
+- Lessons are never locked in v1.
+- Course status flow: DRAFT → IN_REVIEW → (CHANGES_REQUESTED → IN_REVIEW)* → PUBLISHED ↔ UNPUBLISHED.
+  Only admins publish or unpublish. Teachers cannot edit while IN_REVIEW.
+- `course.priceCents` exists but is always 0 in v1.
+- Preview activity by teachers and admins is never recorded as progress or attempts.
+
+## UI rules
+- Clean, Canvas-like look: generous white space, clear hierarchy, one primary color from settings.
+- Works from **360 px** wide; the course player sidebar becomes a slide-out under 768 px.
+- WCAG 2.1 AA basics: labelled inputs, visible focus, keyboard navigation, 4.5:1 contrast, alt text.
+- Every list has an empty state; every async action has loading and error states.
+
+## Out of scope — do NOT build
+Payments, paid courses, languages other than English, open teacher signup, native apps,
+non-MCQ question types, lesson locking, live classes or chat, self-hosted video, SCORM/SSO,
+gamification, multiple roles per user. If a task seems to need one of these, stop and ask.
+
+## Working style
+- Implement one prompt at a time and keep changes scoped to it.
+- After each prompt run `npm run lint`, `npm run typecheck` and `npm test`, and fix failures.
+- Add or update tests for any change in `lib/domain`.
+- Finish with a short summary: what changed, assumptions made, requirement IDs covered.
