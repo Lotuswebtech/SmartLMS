@@ -49,3 +49,6 @@ next-env.d.ts
 
 # local file storage used when S3 is not configured
 /.uploads
+
+# GitHub Actions files need the workflow scope before they can be pushed.
+.github/
