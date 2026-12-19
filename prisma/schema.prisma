@@ -1,0 +1,391 @@
+// Local development uses PostgreSQL on this PC.
+// Production uses PostgreSQL on Railway.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum InvitationStatus {
+  SENT
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum CourseStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  PUBLISHED
+  UNPUBLISHED
+}
+
+enum LessonType {
+  VIDEO
+  READING
+  PDF
+  QUIZ
+}
+
+enum VideoProvider {
+  YOUTUBE
+  VIMEO
+  MP4
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum LessonProgressStatus {
+  NOT_STARTED
+  COMPLETED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  passwordHash     String
+  role             Role       @default(STUDENT)
+  status           UserStatus @default(ACTIVE)
+  bio              String?    @db.Text
+  emailVerified    DateTime?
+  failedLoginCount    Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  /// Bumped to end existing JWT sessions, for example after a suspension (F1.10).
+  sessionVersion      Int        @default(0)
+  deletionRequestedAt DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([role, createdAt])
+
+  ownedCourses             Course[]
+  enrollments              Enrollment[]
+  invitationsSent          Invitation[]             @relation("InvitedBy")
+  passwordResetTokens      PasswordResetToken[]
+  emailVerificationTokens  EmailVerificationToken[]
+  auditEvents              AuditEvent[]
+  discussionPosts          DiscussionPost[]
+  extraAttemptsGranted     ExtraAttemptGrant[]
+  notifications            Notification[]
+}
+
+model Invitation {
+  id          String           @id @default(cuid())
+  email       String
+  name        String?
+  tokenHash   String           @unique
+  expiresAt   DateTime
+  status      InvitationStatus @default(SENT)
+  invitedById String
+  invitedBy   User             @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  courses     Course[]
+}
+
+model Course {
+  id                 String       @id @default(cuid())
+  categoryId         String
+  category           Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  ownerId            String
+  owner              User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  title              String
+  slug               String       @unique
+  summary            String       @db.VarChar(200)
+  description        String       @db.Text
+  learningOutcomes   String[]
+  coverImageKey      String?
+  syllabus           String?      @db.Text
+  status             CourseStatus @default(DRAFT)
+  /// Always 0 in v1. Present so a price can be added later without a new column (BR-18).
+  priceCents         Int          @default(0)
+  certificateEnabled Boolean      @default(true)
+  reviewComment      String?      @db.Text
+  submittedAt        DateTime?
+  publishedAt        DateTime?
+  /// True while a published course has lessons, modules, or questions waiting for an admin (F6.12).
+  pendingStructuralChanges Boolean @default(false)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  /// Full-text search vector. The init migration creates this as a stored generated column:
+  /// setweight(to_tsvector('english', title), 'A') ||
+  /// setweight(to_tsvector('english', summary), 'B') ||
+  /// setweight(to_tsvector('english', description), 'C')
+  /// with GIN index Course_searchVector_idx.
+  /// Prisma does not write this column. PostgreSQL maintains it.
+  searchVector Unsupported("tsvector")?
+
+  modules     Module[]
+  enrollments Enrollment[]
+  discussions DiscussionPost[]
+
+  @@index([status, categoryId])
+  @@index([publishedAt])
+}
+
+model Module {
+  id        String   @id @default(cuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title            String
+  position         Int
+  isDraft          Boolean  @default(false)
+  pendingRemoval   Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  lessons          Lesson[]
+
+  @@index([courseId, position])
+}
+
+model Lesson {
+  id               String         @id @default(cuid())
+  moduleId         String
+  module           Module         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title            String
+  type             LessonType
+  position         Int
+  videoUrl         String?
+  videoProvider    VideoProvider?
+  bodyHtml         String?        @db.Text
+  pdfKey           String?
+  pdfDownloadable  Boolean        @default(true)
+  estimatedMinutes Int            @default(0)
+  isDraft          Boolean        @default(false)
+  pendingRemoval   Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  quiz             Quiz?
+  progress         LessonProgress[]
+
+  @@index([moduleId, position])
+}
+
+model Quiz {
+  id                     String   @id @default(cuid())
+  lessonId               String   @unique
+  lesson                 Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  passMark               Int      @default(70)
+  maxAttempts            Int?
+  shuffleQuestions       Boolean  @default(false)
+  requiredForCertificate Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  questions              Question[]
+  attempts               QuizAttempt[]
+  extraGrants            ExtraAttemptGrant[]
+}
+
+model Question {
+  id              String   @id @default(cuid())
+  quizId          String
+  quiz            Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text            String   @db.Text
+  /// [{ id, text }], 2 to 6 options. Exactly one is correct.
+  options         Json
+  correctOptionId String
+  explanation     String?  @db.Text
+  position        Int
+  isDraft         Boolean  @default(false)
+  pendingRemoval  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Enrollment {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  courseId        String
+  course          Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  status          EnrollmentStatus @default(ACTIVE)
+  progressPercent Int              @default(0)
+  lastLessonId    String?
+  enrolledAt      DateTime         @default(now())
+  /// Set when the student leaves. Progress and attempts stay so re-enrolling restores them (F2.9).
+  leftAt          DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  lessonProgress  LessonProgress[]
+  quizAttempts    QuizAttempt[]
+  extraGrants     ExtraAttemptGrant[]
+  certificate     Certificate?
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@index([enrolledAt])
+  @@index([completedAt])
+}
+
+model LessonProgress {
+  id                       String               @id @default(cuid())
+  enrollmentId             String
+  enrollment               Enrollment           @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lessonId                 String
+  lesson                   Lesson               @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  status                   LessonProgressStatus @default(NOT_STARTED)
+  completedAt              DateTime?
+  lastVideoPositionSeconds Int?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+
+  @@unique([enrollmentId, lessonId])
+  @@index([lessonId, status])
+  @@index([completedAt])
+}
+
+model QuizAttempt {
+  id              String     @id @default(cuid())
+  /// Client id so a double submit stores one attempt.
+  clientAttemptId String?    @unique
+  enrollmentId    String
+  enrollment      Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  quizId          String
+  quiz            Quiz       @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  answers         Json
+  scorePercent    Int
+  passed          Boolean
+  startedAt       DateTime   @default(now())
+  submittedAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([enrollmentId, quizId])
+  @@index([quizId, submittedAt])
+}
+
+model ExtraAttemptGrant {
+  id            String     @id @default(cuid())
+  enrollmentId  String
+  enrollment    Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  quizId        String
+  quiz          Quiz       @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  extraAttempts Int
+  grantedById   String
+  grantedBy     User       @relation(fields: [grantedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model Certificate {
+  id           String     @id @default(cuid())
+  code         String     @unique
+  enrollmentId String     @unique
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  studentName  String
+  courseTitle  String
+  issuedAt     DateTime   @default(now())
+  pdfKey       String?
+  revokedAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([issuedAt])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, readAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  objectType String
+  objectId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([objectType, objectId])
+}
+
+/// Kept in the schema so course discussions can be turned on later without a new migration (F8.3).
+model DiscussionPost {
+  id        String           @id @default(cuid())
+  courseId  String
+  course    Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User             @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  parentId  String?
+  parent    DiscussionPost?  @relation("DiscussionReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   DiscussionPost[] @relation("DiscussionReplies")
+  body      String           @db.Text
+  hidden    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([courseId])
+}

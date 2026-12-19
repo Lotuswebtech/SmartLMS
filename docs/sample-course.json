@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "course": {
+    "title": "Introduction to Indian Classical Music",
+    "category": "culture",
+    "summary": "A short introduction to raga, tala, and how a lesson in this course is organized.",
+    "description": "<p>HTML is allowed and sanitized on import.</p>",
+    "learningOutcomes": ["Recognize basic ragas", "Understand tala"],
+    "coverImage": "intro-music-cover.jpg",
+    "certificateEnabled": true
+  },
+  "modules": [
+    {
+      "title": "Getting started",
+      "lessons": [
+        {
+          "type": "VIDEO",
+          "title": "Welcome",
+          "videoUrl": "https://youtu.be/abcdefghijk",
+          "estimatedMinutes": 5
+        },
+        {
+          "type": "READING",
+          "title": "History",
+          "bodyHtml": "<p>A short reading about the tradition.</p>",
+          "estimatedMinutes": 8
+        },
+        {
+          "type": "PDF",
+          "title": "Notation sheet",
+          "pdfFile": "notation.pdf",
+          "pdfDownloadable": true,
+          "estimatedMinutes": 10
+        },
+        {
+          "type": "QUIZ",
+          "title": "Check your understanding",
+          "estimatedMinutes": 5,
+          "quiz": {
+            "passMark": 70,
+            "maxAttempts": null,
+            "shuffleQuestions": false,
+            "requiredForCertificate": true,
+            "questions": [
+              {
+                "text": "What is a raga?",
+                "options": ["A rhythm cycle", "A melodic framework"],
+                "correctIndex": 1,
+                "explanation": "A raga is a melodic framework."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
