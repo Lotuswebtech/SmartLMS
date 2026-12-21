@@ -14,12 +14,19 @@ export async function BrandLockup() {
   await connection();
   const settings = await getSettings();
   return (
-    <Link href="/" className="flex items-center gap-2 text-base font-semibold tracking-tight">
+    <Link href="/" className="flex items-center gap-2 font-heading text-lg font-semibold tracking-tight">
       {settings.logoKey ? (
         // The logo is an administrator-uploaded image.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={publicFilePath(settings.logoKey)} alt="" className="h-8 w-auto max-w-32 object-contain" />
-      ) : null}
+      ) : (
+        <span
+          aria-hidden
+          className="inline-flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
+        >
+          {settings.siteName.slice(0, 1)}
+        </span>
+      )}
       {settings.siteName}
     </Link>
   );
@@ -27,7 +34,7 @@ export async function BrandLockup() {
 
 export function BrandLockupFallback() {
   return (
-    <Link href="/" className="text-base font-semibold tracking-tight">
+    <Link href="/" className="font-heading text-lg font-semibold tracking-tight">
       SmartLMS
     </Link>
   );

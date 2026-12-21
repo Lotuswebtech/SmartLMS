@@ -35,7 +35,7 @@ export type EmailTemplates = Record<EmailTemplateKey, EmailTemplate>;
 
 export const settingDefaults = {
   siteName: "SmartLMS",
-  primaryColor: "#2563eb",
+  primaryColor: "#B45309",
   certificateThresholdPercent: 75,
   certificatePageSize: "letter" as "letter" | "a4",
   footer: "© Hindu Heritage Foundation of America",

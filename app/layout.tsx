@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cacheTag } from "next/cache";
+import { Fraunces, Source_Sans_3 } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import "./globals.css";
@@ -13,6 +14,18 @@ import { Toaster } from "@/components/ui/sonner";
 import "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import { publicFilePath } from "@/lib/storage/paths";
+
+const display = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const body = Source_Sans_3({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   "use cache";
@@ -35,13 +48,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
-      <body className="flex min-h-full flex-col bg-background text-foreground">
+    <html lang="en" className={`h-full antialiased ${display.variable} ${body.variable}`} suppressHydrationWarning>
+      <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <ThemeProvider>
           <Suspense fallback={null}>
             <BrandingStyle />
           </Suspense>
-          <header className="border-b bg-background">
+          <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
             <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
               <Suspense fallback={<BrandLockupFallback />}>
                 <BrandLockup />
@@ -57,16 +70,16 @@ export default function RootLayout({
             </div>
           </header>
           <main className="flex-1">{children}</main>
-          <footer className="border-t">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <footer className="border-t border-border/70 bg-background/60">
+            <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground">
               <Suspense fallback={<span>© Hindu Heritage Foundation of America</span>}>
                 <FooterText />
               </Suspense>
               <nav aria-label="Legal" className="flex gap-4">
-                <Link className="underline" href="/privacy">
+                <Link className="underline underline-offset-4 hover:text-foreground" href="/privacy">
                   Privacy
                 </Link>
-                <Link className="underline" href="/terms">
+                <Link className="underline underline-offset-4 hover:text-foreground" href="/terms">
                   Terms
                 </Link>
               </nav>
