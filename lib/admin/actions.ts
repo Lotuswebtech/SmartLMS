@@ -1,23 +1,18 @@
 "use server";
 
 import { hash } from "bcryptjs";
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { AuthError } from "next-auth";
 import { Prisma } from "@prisma/client";
-import { signIn } from "@/lib/auth/config";
 import { requireRole, requireUser } from "@/lib/auth/guards";
-import { ACTIVITY_COOKIE, IDLE_MAX_AGE_SECONDS } from "@/lib/auth/session-lifetime";
 import { createRawToken, hashToken } from "@/lib/auth/tokens";
 import { logAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { canChangeAdminAccess } from "@/lib/domain/admin-users";
-import { INVITE_TTL_MS, invitationIsAcceptable } from "@/lib/domain/invitation";
+import { INVITE_TTL_MS } from "@/lib/domain/invitation";
 import { sendEmail, sendPlainEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import {
-  acceptInviteSchema,
   changeRoleSchema,
   invitationIdSchema,
   inviteTeacherSchema,
@@ -369,73 +364,7 @@ export async function revokeInvitationAction(input: unknown): Promise<ActionResu
   return {};
 }
 
-export async function acceptInviteAction(input: unknown): Promise<ActionResult | void> {
-  const parsed = acceptInviteSchema.safeParse(input);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
-  }
-
-  const invitation = await db.invitation.findUnique({
-    where: { tokenHash: hashToken(parsed.data.token) },
-  });
-  if (!invitation || !invitationIsAcceptable(invitation, new Date())) {
-    return { error: "This invitation has expired. Please contact the administrator." };
-  }
-
-  const existing = await db.user.findUnique({
-    where: { email: invitation.email },
-    select: { id: true },
-  });
-  if (existing) {
-    return { error: "This email already has an account. Please contact the administrator." };
-  }
-
-  try {
-    await db.$transaction([
-      db.user.create({
-        data: {
-          name: parsed.data.name,
-          email: invitation.email,
-          passwordHash: await hash(parsed.data.password, 12),
-          role: "TEACHER",
-          emailVerified: new Date(),
-        },
-      }),
-      db.invitation.update({
-        where: { id: invitation.id },
-        data: { status: "ACCEPTED" },
-      }),
-    ]);
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: "This email already has an account. Please contact the administrator." };
-    }
-    throw error;
-  }
-
-  const jar = await cookies();
-  jar.set(ACTIVITY_COOKIE, "1", {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: IDLE_MAX_AGE_SECONDS,
-    secure: process.env.NODE_ENV === "production",
-  });
-
-  try {
-    await signIn("credentials", {
-      email: invitation.email,
-      password: parsed.data.password,
-      rememberMe: "false",
-      redirectTo: "/teach/courses",
-    });
-  } catch (error) {
-    if (isRedirectError(error)) {
-      throw error;
-    }
-    if (error instanceof AuthError) {
-      return { error: "Your account was created. Log in with your new password." };
-    }
-    throw error;
-  }
+/** Teacher invites now complete through Clerk SignUp on /accept-invite/[token]. */
+export async function acceptInviteAction(): Promise<ActionResult> {
+  return { error: "Open your invitation link and create your account with Clerk." };
 }

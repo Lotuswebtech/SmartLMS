@@ -1,39 +1,46 @@
 import Link from "next/link";
 import { Bell } from "lucide-react";
+import { SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { connection } from "next/server";
-import { auth } from "@/lib/auth/config";
-import { logoutAction } from "@/lib/auth/actions";
+import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 
 export function GuestLinks() {
   return (
     <>
-      <Button variant="ghost" asChild>
-        <Link href="/login">Log in</Link>
-      </Button>
-      <Button asChild>
-        <Link href="/signup">Sign up</Link>
-      </Button>
+      <SignInButton mode="modal" forceRedirectUrl="/dashboard">
+        <Button variant="ghost" asChild>
+          <button type="button">Log in</button>
+        </Button>
+      </SignInButton>
+      <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
+        <Button asChild>
+          <button type="button">Sign up</button>
+        </Button>
+      </SignUpButton>
     </>
   );
 }
 
 export async function AuthNav() {
   await connection();
-  const session = await auth();
-  if (!session?.user?.id) {
+  const { userId } = await auth();
+  if (!userId) {
     return <GuestLinks />;
   }
 
-  const showNotices = session.user.role === "TEACHER" || session.user.role === "ADMIN";
-  const unread = showNotices
-    ? await db.notification.count({ where: { userId: session.user.id, readAt: null } })
-    : 0;
+  const user = await getCurrentUser();
+  const showNotices = user?.role === "TEACHER" || user?.role === "ADMIN";
+  const unread =
+    showNotices && user
+      ? await db.notification.count({ where: { userId: user.id, readAt: null } })
+      : 0;
 
   return (
     <>
-      {showNotices ? (
+      {showNotices && user ? (
         <Button variant="ghost" asChild>
           <Link href="/teach/courses" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
             <Bell />
@@ -47,11 +54,7 @@ export async function AuthNav() {
       <Button variant="ghost" asChild>
         <Link href="/profile">Profile</Link>
       </Button>
-      <form action={logoutAction}>
-        <Button type="submit" variant="ghost">
-          Log out
-        </Button>
-      </form>
+      <UserButton />
     </>
   );
 }

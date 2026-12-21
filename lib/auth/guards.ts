@@ -1,36 +1,12 @@
 import { forbidden, redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { Role } from "@prisma/client";
-import { auth } from "@/lib/auth/config";
-import { db } from "@/lib/db";
+import { syncCurrentAppUser, type AppUser } from "@/lib/auth/sync-user";
 import { safeNextPath } from "@/lib/auth/session-lifetime";
 
-export async function getCurrentUser() {
+export async function getCurrentUser(): Promise<AppUser | null> {
   await connection();
-  const session = await auth();
-  if (!session?.user?.id) {
-    return null;
-  }
-
-  const user = await db.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      status: true,
-      bio: true,
-      emailVerified: true,
-      deletionRequestedAt: true,
-    },
-  });
-
-  if (!user || user.status === "SUSPENDED") {
-    return null;
-  }
-
-  return user;
+  return syncCurrentAppUser();
 }
 
 export async function requireUser(nextPath = "/dashboard") {

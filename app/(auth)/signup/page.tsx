@@ -1,6 +1,6 @@
 import { Suspense } from "react";
+import { SignUp } from "@clerk/nextjs";
 import { connection } from "next/server";
-import { SignupForm } from "@/components/auth/signup-form";
 import { safeNextPath } from "@/lib/auth/session-lifetime";
 
 export default function SignupPage({
@@ -18,12 +18,22 @@ export default function SignupPage({
 async function SignupBody({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   await connection();
   const params = await searchParams;
-  const nextPath = params.next ? safeNextPath(params.next) : undefined;
+  const nextPath = safeNextPath(params.next);
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Sign up</h1>
-      <SignupForm nextPath={nextPath} />
+    <section className="mx-auto flex w-full max-w-md flex-col items-center gap-6 px-4 py-16">
+      <h1 className="font-heading text-3xl font-semibold tracking-tight">Create your account</h1>
+      <SignUp
+        routing="hash"
+        forceRedirectUrl={nextPath}
+        signInUrl="/login"
+        appearance={{
+          elements: {
+            rootBox: "mx-auto w-full",
+            card: "shadow-none border border-border/80",
+          },
+        }}
+      />
     </section>
   );
 }

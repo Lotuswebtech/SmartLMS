@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -49,44 +50,46 @@ export default function RootLayout({
   return (
     <html lang="en" className={`h-full antialiased ${display.variable} ${body.variable}`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
-        <ThemeProvider>
-          <Suspense fallback={null}>
-            <BrandingStyle />
-          </Suspense>
-          <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
-            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <Suspense fallback={<BrandLockupFallback />}>
-                <BrandLockup />
-              </Suspense>
-              <nav className="flex flex-wrap items-center gap-1">
-                <Button variant="ghost" asChild>
-                  <Link href="/courses">Catalog</Link>
-                </Button>
-                <Suspense fallback={<GuestLinks />}>
-                  <AuthNav />
+        <ClerkProvider>
+          <ThemeProvider>
+            <Suspense fallback={null}>
+              <BrandingStyle />
+            </Suspense>
+            <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+              <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <Suspense fallback={<BrandLockupFallback />}>
+                  <BrandLockup />
                 </Suspense>
-              </nav>
-            </div>
-          </header>
-          <main className="flex-1">{children}</main>
-          <footer className="border-t border-border/70 bg-background/60">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground">
-              <Suspense fallback={<span>© Hindu Heritage Foundation of America</span>}>
-                <FooterText />
-              </Suspense>
-              <nav aria-label="Legal" className="flex gap-4">
-                <Link className="underline underline-offset-4 hover:text-foreground" href="/privacy">
-                  Privacy
-                </Link>
-                <Link className="underline underline-offset-4 hover:text-foreground" href="/terms">
-                  Terms
-                </Link>
-              </nav>
-            </div>
-          </footer>
-          <Toaster />
-          <WebAnalytics />
-        </ThemeProvider>
+                <nav className="flex flex-wrap items-center gap-1">
+                  <Button variant="ghost" asChild>
+                    <Link href="/courses">Catalog</Link>
+                  </Button>
+                  <Suspense fallback={<GuestLinks />}>
+                    <AuthNav />
+                  </Suspense>
+                </nav>
+              </div>
+            </header>
+            <main className="flex-1">{children}</main>
+            <footer className="border-t border-border/70 bg-background/60">
+              <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground">
+                <Suspense fallback={<span>© Hindu Heritage Foundation of America</span>}>
+                  <FooterText />
+                </Suspense>
+                <nav aria-label="Legal" className="flex gap-4">
+                  <Link className="underline underline-offset-4 hover:text-foreground" href="/privacy">
+                    Privacy
+                  </Link>
+                  <Link className="underline underline-offset-4 hover:text-foreground" href="/terms">
+                    Terms
+                  </Link>
+                </nav>
+              </div>
+            </footer>
+            <Toaster />
+            <WebAnalytics />
+          </ThemeProvider>
+        </ClerkProvider>
       </body>
     </html>
   );
