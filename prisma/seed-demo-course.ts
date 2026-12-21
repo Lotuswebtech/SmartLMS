@@ -56,11 +56,16 @@ export async function upsertDemoCourse(client: PrismaClient = db): Promise<void>
     });
   }
 
+  const cultureCategory = await db.category.findUniqueOrThrow({
+    where: { slug: "culture" },
+    select: { id: true },
+  });
+
   await db.course.upsert({
     where: { slug: DEMO_COURSE.slug },
     create: {
       id: DEMO_IDS.course,
-      categoryId: DEMO_IDS.categoryCulture,
+      categoryId: cultureCategory.id,
       ownerId: teacher.id,
       title: DEMO_COURSE.title,
       slug: DEMO_COURSE.slug,
@@ -73,7 +78,7 @@ export async function upsertDemoCourse(client: PrismaClient = db): Promise<void>
       publishedAt: new Date(),
     },
     update: {
-      categoryId: DEMO_IDS.categoryCulture,
+      categoryId: cultureCategory.id,
       ownerId: teacher.id,
       title: DEMO_COURSE.title,
       summary: DEMO_COURSE.summary,
