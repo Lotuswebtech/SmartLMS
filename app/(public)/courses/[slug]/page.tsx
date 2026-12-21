@@ -65,6 +65,7 @@ export async function generateMetadata({
 }
 
 export default async function CourseLandingPage({ params }: { params: Promise<{ slug: string }> }) {
+  await connection();
   const { slug } = await params;
   const course = await db.course.findUnique({
     where: { slug },

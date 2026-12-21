@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { cacheTag } from "next/cache";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import "./globals.css";
 
@@ -28,8 +28,7 @@ const body = Source_Sans_3({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  "use cache";
-  cacheTag("settings");
+  await connection();
   const settings = await getSettings();
   return {
     title: {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { CourseCard } from "@/components/catalog/course-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ export async function CatalogView({
   categorySlug?: string;
   searchParams: Promise<{ category?: string; q?: string; sort?: string; page?: string }>;
 }) {
+  await connection();
   const params = await searchParams;
   const q = params.q?.trim().slice(0, 200) ?? "";
   const sort = parseCatalogSort(params.sort);

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Award, BookOpen, PlayCircle } from "lucide-react";
+import { connection } from "next/server";
 import { CourseCard } from "@/components/catalog/course-card";
 import { Button } from "@/components/ui/button";
 import { searchCatalog } from "@/lib/catalog/search";
@@ -10,6 +11,7 @@ import { getSettings } from "@/lib/settings";
 export const instant = false;
 
 export default async function HomePage() {
+  await connection();
   const [{ courses }, categories, settings] = await Promise.all([
     searchCatalog({ sort: "newest", page: 1, pageSize: HOME_COURSE_LIMIT }),
     db.category.findMany({
