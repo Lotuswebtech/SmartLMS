@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addWatchSegment,
   videoIsComplete,
@@ -35,10 +35,11 @@ export function VideoLesson({
   recordProgress: boolean;
   onComplete: () => void;
 }) {
-  const frameRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const completedRef = useRef(false);
   const savedAtRef = useRef(0);
+  const [watchPercent, setWatchPercent] = useState(0);
 
   useEffect(() => {
     completedRef.current = false;
@@ -48,10 +49,14 @@ export function VideoLesson({
     let stopped = false;
 
     function finish(watched: number, duration: number) {
+      if (duration > 0) {
+        setWatchPercent(Math.min(100, Math.floor((watched / duration) * 100)));
+      }
       if (!recordProgress || completedRef.current || !videoIsComplete(watched, duration)) {
         return;
       }
       completedRef.current = true;
+      setWatchPercent(100);
       onComplete();
     }
 
@@ -71,18 +76,42 @@ export function VideoLesson({
       return;
     }
 
-    const host = frameRef.current;
-    if (!host) {
+    const mountNode = mountRef.current;
+    if (!mountNode) {
       return;
     }
 
     if (video.provider === "YOUTUBE") {
-      let player: { destroy: () => void; getCurrentTime: () => number; getDuration: () => number } | null = null;
-      const mount = () => {
-        if (stopped || !window.YT || !frameRef.current) {
+      // Stable outer wrapper stays in React's tree; YT.Player may replace only this child.
+      const target = document.createElement("div");
+      target.className = "h-full w-full";
+      mountNode.replaceChildren(target);
+
+      let player: {
+        destroy: () => void;
+        getCurrentTime: () => number;
+        getDuration: () => number;
+      } | null = null;
+
+      const sample = () => {
+        if (!player || stopped) {
           return;
         }
-        player = new window.YT.Player(frameRef.current, {
+        const duration = player.getDuration();
+        const time = player.getCurrentTime();
+        if (!Number.isFinite(duration) || duration <= 0) {
+          return;
+        }
+        noteTime(state, time);
+        finish(watchedSeconds(state.segments), duration);
+        remember(time);
+      };
+
+      const mount = () => {
+        if (stopped || !window.YT?.Player || !target.isConnected) {
+          return;
+        }
+        player = new window.YT.Player(target, {
           videoId: video.id,
           playerVars: {
             enablejsapi: 1,
@@ -92,17 +121,12 @@ export function VideoLesson({
             cc_load_policy: 1,
           },
           events: {
+            onReady: () => {
+              sample();
+            },
             onStateChange: (event: { data: number }) => {
               window.clearInterval(timer);
-              const sample = () => {
-                if (!player) {
-                  return;
-                }
-                const time = player.getCurrentTime();
-                noteTime(state, time);
-                finish(watchedSeconds(state.segments), player.getDuration());
-                remember(time);
-              };
+              // 1 = playing, 0 = ended
               if (event.data === 1) {
                 timer = window.setInterval(sample, 1000);
               } else {
@@ -112,6 +136,7 @@ export function VideoLesson({
           },
         });
       };
+
       if (window.YT?.Player) {
         mount();
       } else {
@@ -125,21 +150,40 @@ export function VideoLesson({
           script.src = "https://www.youtube.com/iframe_api";
           script.dataset.youtubeIframe = "true";
           document.body.appendChild(script);
+        } else if (window.YT) {
+          // Script tag exists but API may already be ready without Player yet.
+          const wait = window.setInterval(() => {
+            if (stopped) {
+              window.clearInterval(wait);
+              return;
+            }
+            if (window.YT?.Player) {
+              window.clearInterval(wait);
+              mount();
+            }
+          }, 50);
         }
       }
+
       return () => {
         stopped = true;
         window.clearInterval(timer);
-        player?.destroy();
+        try {
+          player?.destroy();
+        } catch {
+          // Player may already be gone after navigation.
+        }
+        player = null;
+        mountNode.replaceChildren();
       };
     }
 
     const iframe = document.createElement("iframe");
     iframe.title = title;
     iframe.src = `https://player.vimeo.com/video/${video.id}`;
-    iframe.className = "aspect-video w-full rounded-lg border";
+    iframe.className = "h-full w-full";
     iframe.allow = "autoplay; fullscreen; picture-in-picture";
-    host.replaceChildren(iframe);
+    mountNode.replaceChildren(iframe);
     let cancelled = false;
     void import("@vimeo/player").then(({ default: Player }) => {
       if (cancelled) {
@@ -158,45 +202,71 @@ export function VideoLesson({
     return () => {
       cancelled = true;
       stopped = true;
+      mountNode.replaceChildren();
     };
   }, [lessonId, onComplete, recordProgress, startSeconds, title, video]);
 
   if (video.provider === "MP4") {
     return (
-      <video
-        ref={videoRef}
-        controls
-        src={video.url}
-        className="aspect-video w-full rounded-lg border"
-        onLoadedMetadata={(event) => {
-          if (startSeconds > 0) {
-            event.currentTarget.currentTime = startSeconds;
-          }
-        }}
-        onTimeUpdate={(event) => {
-          const element = event.currentTarget;
-          let watched = 0;
-          for (let index = 0; index < element.played.length; index += 1) {
-            watched += element.played.end(index) - element.played.start(index);
-          }
-          if (recordProgress && !completedRef.current && videoIsComplete(watched, element.duration)) {
-            completedRef.current = true;
-            onComplete();
-          }
-          if (!recordProgress) {
-            return;
-          }
-          const now = Date.now();
-          if (now - savedAtRef.current >= 15_000) {
-            savedAtRef.current = now;
-            void saveVideoPositionAction({ lessonId, seconds: Math.floor(element.currentTime) });
-          }
-        }}
-      />
+      <div className="flex flex-col gap-2">
+        <video
+          ref={videoRef}
+          controls
+          src={video.url}
+          className="aspect-video w-full rounded-lg border"
+          onLoadedMetadata={(event) => {
+            if (startSeconds > 0) {
+              event.currentTarget.currentTime = startSeconds;
+            }
+          }}
+          onTimeUpdate={(event) => {
+            const element = event.currentTarget;
+            let watched = 0;
+            for (let index = 0; index < element.played.length; index += 1) {
+              watched += element.played.end(index) - element.played.start(index);
+            }
+            if (element.duration > 0) {
+              setWatchPercent(Math.min(100, Math.floor((watched / element.duration) * 100)));
+            }
+            if (recordProgress && !completedRef.current && videoIsComplete(watched, element.duration)) {
+              completedRef.current = true;
+              setWatchPercent(100);
+              onComplete();
+            }
+            if (!recordProgress) {
+              return;
+            }
+            const now = Date.now();
+            if (now - savedAtRef.current >= 15_000) {
+              savedAtRef.current = now;
+              void saveVideoPositionAction({ lessonId, seconds: Math.floor(element.currentTime) });
+            }
+          }}
+        />
+        {recordProgress ? <WatchHint percent={watchPercent} /> : null}
+      </div>
     );
   }
 
-  return <div ref={frameRef} className="aspect-video w-full overflow-hidden rounded-lg border" />;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="aspect-video w-full overflow-hidden rounded-lg border">
+        <div ref={mountRef} className="h-full w-full" />
+      </div>
+      {recordProgress ? <WatchHint percent={watchPercent} /> : null}
+    </div>
+  );
+}
+
+function WatchHint({ percent }: { percent: number }) {
+  if (percent >= 90) {
+    return <p className="text-sm text-muted-foreground">Video complete — this lesson counts toward your progress.</p>;
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      Watch about 90% of this video to complete the lesson (skipping ahead does not count). Watched: {percent}%.
+    </p>
+  );
 }
 
 declare global {
@@ -207,7 +277,10 @@ declare global {
         options: {
           videoId: string;
           playerVars?: Record<string, number | string>;
-          events?: { onStateChange?: (event: { data: number }) => void };
+          events?: {
+            onReady?: () => void;
+            onStateChange?: (event: { data: number }) => void;
+          };
         },
       ) => { destroy: () => void; getCurrentTime: () => number; getDuration: () => number };
     };

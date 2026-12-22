@@ -89,6 +89,12 @@ export function CoursePlayer({
   const [awardCode, setAwardCode] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [videoNextHint, setVideoNextHint] = useState(false);
+  const [hintLessonId, setHintLessonId] = useState(lessonId);
+  if (hintLessonId !== lessonId) {
+    setHintLessonId(lessonId);
+    setVideoNextHint(false);
+  }
 
   useEffect(() => {
     document.getElementById("lesson-title")?.focus();
@@ -102,6 +108,7 @@ export function CoursePlayer({
       return true;
     }
     setCompleted((current) => new Set(current).add(lessonId));
+    setVideoNextHint(false);
     const result = await completeLessonAction({ lessonId });
     if (!result.recorded) {
       setCompleted((current) => {
@@ -147,6 +154,10 @@ export function CoursePlayer({
 
   async function goNext() {
     if (!next) {
+      return;
+    }
+    if (!preview && lesson?.type === "VIDEO" && !completed.has(lessonId)) {
+      setVideoNextHint(true);
       return;
     }
     if (!preview && lesson && (lesson.type === "READING" || lesson.type === "PDF") && !completed.has(lessonId)) {
@@ -214,6 +225,11 @@ export function CoursePlayer({
               </p>
             ))
           : null}
+        {videoNextHint ? (
+          <p className="text-sm font-medium text-amber-800 dark:text-amber-200" role="status">
+            Keep watching this video until it reaches about 90% — then Next will unlock. Skipping ahead does not count.
+          </p>
+        ) : null}
         <p className="text-sm text-muted-foreground">{courseTitle}</p>
         <h1 id="lesson-title" tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
           {lessonTitle}
@@ -222,6 +238,7 @@ export function CoursePlayer({
         {lesson?.type === "VIDEO" ? (
           video ? (
             <VideoLesson
+              key={lessonId}
               lessonId={lessonId}
               title={lessonTitle}
               video={video}
