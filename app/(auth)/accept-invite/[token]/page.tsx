@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { SignUp } from "@clerk/nextjs";
 import { connection } from "next/server";
+import { ClerkSignUp } from "@/components/auth/clerk-sign-up";
 import { db } from "@/lib/db";
 import { invitationIsAcceptable } from "@/lib/domain/invitation";
 import { hashToken } from "@/lib/auth/tokens";
@@ -34,18 +34,7 @@ async function AcceptInviteBody({ params }: { params: Promise<{ token: string }>
           <p className="text-center text-sm text-muted-foreground">
             Create your account with <strong>{invitation.email}</strong> to join as a teacher.
           </p>
-          <SignUp
-            routing="hash"
-            forceRedirectUrl="/teach/courses"
-            signInUrl="/login"
-            initialValues={{ emailAddress: invitation.email }}
-            appearance={{
-              elements: {
-                rootBox: "mx-auto w-full",
-                card: "shadow-none border border-border/80",
-              },
-            }}
-          />
+          <ClerkSignUp redirectUrl="/teach/courses" emailAddress={invitation.email} />
         </>
       ) : (
         <p>

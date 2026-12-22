@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { SignIn } from "@clerk/nextjs";
 import { connection } from "next/server";
+import { ClerkSignIn } from "@/components/auth/clerk-sign-in";
 import { safeNextPath } from "@/lib/auth/session-lifetime";
 
 export default function LoginPage({
@@ -23,17 +23,7 @@ async function LoginBody({ searchParams }: { searchParams: Promise<{ next?: stri
   return (
     <section className="mx-auto flex w-full max-w-md flex-col items-center gap-6 px-4 py-16">
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Log in</h1>
-      <SignIn
-        routing="hash"
-        forceRedirectUrl={nextPath}
-        signUpUrl="/signup"
-        appearance={{
-          elements: {
-            rootBox: "mx-auto w-full",
-            card: "shadow-none border border-border/80",
-          },
-        }}
-      />
+      <ClerkSignIn redirectUrl={nextPath} />
     </section>
   );
 }
