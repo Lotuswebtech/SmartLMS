@@ -1,5 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server";
 import type { Role } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { db } from "@/lib/db";
 
@@ -26,8 +27,25 @@ export type AppUser = {
   deletionRequestedAt: Date | null;
 };
 
+function asAppUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  status: "ACTIVE" | "SUSPENDED";
+  bio: string | null;
+  emailVerified: Date | null;
+  deletionRequestedAt: Date | null;
+}): AppUser | null {
+  if (user.status === "SUSPENDED") {
+    return null;
+  }
+  return user;
+}
+
 /**
  * Ensures the signed-in Clerk user has a matching Prisma User row (roles live in DB).
+ * Safe under parallel requests (layout + page both sync).
  */
 export async function syncCurrentAppUser(): Promise<AppUser | null> {
   const clerkUser = await currentUser();
@@ -35,8 +53,9 @@ export async function syncCurrentAppUser(): Promise<AppUser | null> {
     return null;
   }
 
-  const email = clerkUser.emailAddresses.find((item) => item.id === clerkUser.primaryEmailAddressId)?.emailAddress
-    ?? clerkUser.emailAddresses[0]?.emailAddress;
+  const email =
+    clerkUser.emailAddresses.find((item) => item.id === clerkUser.primaryEmailAddressId)?.emailAddress ??
+    clerkUser.emailAddresses[0]?.emailAddress;
   if (!email) {
     return null;
   }
@@ -57,45 +76,17 @@ export async function syncCurrentAppUser(): Promise<AppUser | null> {
     select: userSelect,
   });
   if (byClerk) {
-    if (byClerk.status === "SUSPENDED") {
-      return null;
-    }
-    if (byClerk.name !== name || (emailVerified && !byClerk.emailVerified)) {
-      return db.user.update({
-        where: { id: byClerk.id },
-        data: {
-          name,
-          emailVerified: emailVerified ?? byClerk.emailVerified,
-          lastLoginAt: new Date(),
-        },
-        select: userSelect,
-      });
-    }
-    await db.user.update({
+    const updated = await db.user.update({
       where: { id: byClerk.id },
-      data: { lastLoginAt: new Date() },
-    });
-    return byClerk;
-  }
-
-  const existing = await db.user.findUnique({
-    where: { email: normalizedEmail },
-    select: userSelect,
-  });
-  if (existing) {
-    if (existing.status === "SUSPENDED") {
-      return null;
-    }
-    return db.user.update({
-      where: { id: existing.id },
       data: {
-        clerkId: clerkUser.id,
         name,
-        emailVerified: emailVerified ?? existing.emailVerified ?? new Date(),
+        email: normalizedEmail,
+        emailVerified: emailVerified ?? byClerk.emailVerified,
         lastLoginAt: new Date(),
       },
       select: userSelect,
     });
+    return asAppUser(updated);
   }
 
   const pendingInvite = await db.invitation.findFirst({
@@ -108,25 +99,56 @@ export async function syncCurrentAppUser(): Promise<AppUser | null> {
   });
 
   const placeholderHash = await hash(`clerk:${clerkUser.id}`, 10);
-  const created = await db.user.create({
-    data: {
-      clerkId: clerkUser.id,
-      email: normalizedEmail,
-      name,
-      passwordHash: placeholderHash,
-      role: pendingInvite ? "TEACHER" : "STUDENT",
-      emailVerified: emailVerified ?? new Date(),
-      lastLoginAt: new Date(),
-    },
-    select: userSelect,
-  });
 
-  if (pendingInvite) {
-    await db.invitation.update({
-      where: { id: pendingInvite.id },
-      data: { status: "ACCEPTED" },
+  try {
+    const user = await db.user.upsert({
+      where: { email: normalizedEmail },
+      create: {
+        clerkId: clerkUser.id,
+        email: normalizedEmail,
+        name,
+        passwordHash: placeholderHash,
+        role: pendingInvite ? "TEACHER" : "STUDENT",
+        emailVerified: emailVerified ?? new Date(),
+        lastLoginAt: new Date(),
+      },
+      update: {
+        clerkId: clerkUser.id,
+        name,
+        emailVerified: emailVerified ?? undefined,
+        lastLoginAt: new Date(),
+      },
+      select: userSelect,
     });
-  }
 
-  return created;
+    if (pendingInvite && user.role === "TEACHER") {
+      await db.invitation.updateMany({
+        where: { id: pendingInvite.id, status: "SENT" },
+        data: { status: "ACCEPTED" },
+      });
+    }
+
+    return asAppUser(user);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const recovered =
+        (await db.user.findUnique({ where: { clerkId: clerkUser.id }, select: userSelect })) ??
+        (await db.user.findUnique({ where: { email: normalizedEmail }, select: userSelect }));
+      if (!recovered) {
+        throw error;
+      }
+      const linked = await db.user.update({
+        where: { id: recovered.id },
+        data: {
+          clerkId: clerkUser.id,
+          name,
+          emailVerified: emailVerified ?? recovered.emailVerified ?? new Date(),
+          lastLoginAt: new Date(),
+        },
+        select: userSelect,
+      });
+      return asAppUser(linked);
+    }
+    throw error;
+  }
 }
