@@ -11,12 +11,20 @@ function contentSecurityPolicy(): string {
     }
   }
   const extraSources = extra.join(" ");
+  const clerkSources = [
+    "https://*.clerk.accounts.dev",
+    "https://*.clerk.com",
+    "https://clerk.sure-aardvark-9108.accounts.dev",
+    "https://sure-aardvark-9108.clerk.accounts.dev",
+    "https://challenges.cloudflare.com",
+  ].join(" ");
   const scriptSrc = [
     "'self'",
     "'unsafe-inline'",
     "https://www.youtube.com",
     "https://www.youtube-nocookie.com",
     "https://player.vimeo.com",
+    clerkSources,
     extraSources,
   ];
   if (process.env.NODE_ENV !== "production") {
@@ -28,11 +36,12 @@ function contentSecurityPolicy(): string {
     "object-src 'none'",
     "form-action 'self'",
     `script-src ${scriptSrc.filter(Boolean).join(" ")}`,
+    `worker-src 'self' blob: ${clerkSources}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com ${extraSources}`,
-    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
+    `connect-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com ${clerkSources} ${extraSources}`,
+    `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com ${clerkSources}`,
     "frame-ancestors 'self'",
     "media-src 'self' https: blob:",
   ].join("; ");
