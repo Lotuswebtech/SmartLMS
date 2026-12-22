@@ -50,7 +50,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`h-full antialiased ${display.variable} ${body.variable}`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
-        <ClerkProvider>
+        <ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}>
           <ThemeProvider>
             <Suspense fallback={null}>
               <BrandingStyle />
